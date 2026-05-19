@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>계약 관리 — RNR</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="brand">RNR 장비관리</div>
+      <div class="sub">유지보수 & 워런티 시스템</div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">메인</div>
+      <a href="index.html" class="nav-item"><span class="icon">📊</span> 대시보드</a>
+      <div class="nav-section">관리</div>
+      <a href="theaters.html" class="nav-item"><span class="icon">🎬</span> 극장 관리</a>
+      <a href="contracts.html" class="nav-item active"><span class="icon">📋</span> 계약 관리</a>
+      <a href="equipment.html" class="nav-item"><span class="icon">🔧</span> 장비 현황</a>
+      <div class="nav-section">알림</div>
+      <a href="alerts.html" class="nav-item"><span class="icon">🔔</span> 만료 알림</a>
+    </nav>
+  </aside>
+
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-title">📋 계약 관리</div>
+      <div class="topbar-right">
+        <button class="btn btn-primary" onclick="openContractModal()">+ 계약 추가</button>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <!-- 카테고리 탭 -->
+      <div class="tabs" id="category-tabs"></div>
+
+      <div class="card">
+        <div class="search-bar">
+          <input type="text" id="search-theater" placeholder="극장명 검색..." oninput="loadContracts()">
+          <select id="filter-status" onchange="loadContracts()">
+            <option value="">전체 상태</option>
+            <option value="active">활성</option>
+            <option value="expired">만료</option>
+            <option value="pending">대기</option>
+          </select>
+          <select id="filter-warranty" onchange="loadContracts()">
+            <option value="">워런티 전체</option>
+            <option value="true">워런티 있음</option>
+            <option value="false">워런티 없음</option>
+          </select>
+          <span id="contract-count" style="font-size:12px;color:var(--text-muted);margin-left:auto"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>극장명</th>
+                <th>지역</th>
+                <th>계약형태</th>
+                <th>법인명</th>
+                <th>계약일</th>
+                <th>종료일</th>
+                <th>D-day</th>
+                <th>워런티</th>
+                <th>유지보수</th>
+                <th>정기점검</th>
+                <th>상태</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="contracts-table">
+              <tr><td colspan="12" class="loading">로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pagination" id="pagination"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 계약 추가/수정 모달 -->
+<div class="modal-overlay" id="contract-modal" style="display:none">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header">
+      <h3 id="contract-modal-title">계약 추가</h3>
+      <button class="modal-close" onclick="closeContractModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="c-edit-id">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>극장 *</label>
+          <select id="c-theater">
+            <option value="">극장 선택...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>카테고리</label>
+          <select id="c-category">
+            <option value="유지보수_워런티">유지보수 및 워런티</option>
+            <option value="모노플렉스">모노플렉스</option>
+            <option value="판매장비">판매 장비(설치X)</option>
+            <option value="MAG음향">MAG 음향</option>
+            <option value="TMS서버">TMS 서버</option>
+            <option value="ZENITH3D">ZENITH 3D</option>
+            <option value="GDC_LOAN">GDC LOAN 서버</option>
+            <option value="SUPRA5000">SUPRA-5000</option>
+            <option value="KOOPTECH">KOOPTECH 세척기</option>
+            <option value="부스리스">부스리스</option>
+            <option value="장비교체전">장비 교체 전 기존</option>
+            <option value="계약만료">계약 만료</option>
+            <option value="CGV만료">CGV 만료</option>
+            <option value="CGV납품">CGV 납품 리스트</option>
+            <option value="기타">기타</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>계약형태</label>
+          <input type="text" id="c-type" placeholder="예: 유지보수, 워런티, 정기점검">
+        </div>
+        <div class="form-group">
+          <label>설치업체</label>
+          <input type="text" id="c-installer" placeholder="설치업체명">
+        </div>
+        <div class="form-group">
+          <label>납품/오픈일</label>
+          <input type="date" id="c-delivery">
+        </div>
+        <div class="form-group">
+          <label>계약일</label>
+          <input type="date" id="c-date">
+        </div>
+        <div class="form-group">
+          <label>계약 종료일</label>
+          <input type="date" id="c-end">
+        </div>
+        <div class="form-group">
+          <label>상태</label>
+          <select id="c-status">
+            <option value="active">활성</option>
+            <option value="expired">만료</option>
+            <option value="pending">대기</option>
+          </select>
+        </div>
+        <div class="form-group" style="display:flex;align-items:center;gap:20px;flex-direction:row;padding-top:20px">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:500">
+            <input type="checkbox" id="c-warranty" style="width:16px;height:16px"> 장비 워런티
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:500">
+            <input type="checkbox" id="c-maintenance" style="width:16px;height:16px"> 유지보수
+          </label>
+        </div>
+        <div class="form-group">
+          <label>정기점검 (연 횟수)</label>
+          <input type="number" id="c-inspection" min="0" max="12" value="0">
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>계약 내용</label>
+          <textarea id="c-content" placeholder="계약 주요 내용 요약"></textarea>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>특이사항</label>
+          <textarea id="c-notes" placeholder="특이사항, 메모"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeContractModal()">취소</button>
+      <button class="btn btn-primary" onclick="saveContract()">저장</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script>
+const CATEGORIES = [
+  {value:'', label:'전체'},
+  {value:'유지보수_워런티', label:'유지보수 & 워런티'},
+  {value:'모노플렉스', label:'모노플렉스'},
+  {value:'판매장비', label:'판매장비(설치X)'},
+  {value:'MAG음향', label:'MAG 음향'},
+  {value:'TMS서버', label:'TMS 서버'},
+  {value:'ZENITH3D', label:'ZENITH 3D'},
+  {value:'GDC_LOAN', label:'GDC LOAN'},
+  {value:'SUPRA5000', label:'SUPRA-5000'},
+  {value:'KOOPTECH', label:'KOOPTECH'},
+  {value:'부스리스', label:'부스리스'},
+  {value:'장비교체전', label:'교체 전 자료'},
+  {value:'계약만료', label:'계약 만료'},
+  {value:'CGV만료', label:'CGV 만료'},
+  {value:'CGV납품', label:'CGV 납품'},
+  {value:'기타', label:'기타'},
+];
+
+let activeCategory = '';
+let currentPage = 0;
+const PAGE_SIZE = 20;
+
+function renderTabs() {
+  document.getElementById('category-tabs').innerHTML = CATEGORIES.map(c =>
+    `<div class="tab ${c.value===activeCategory?'active':''}" onclick="setCategory('${c.value}')">${c.label}</div>`
+  ).join('');
+}
+
+function setCategory(v) { activeCategory = v; currentPage = 0; renderTabs(); loadContracts(); }
+
+function dDayBadge(endDate) {
+  if (!endDate) return '-';
+  const days = Math.ceil((new Date(endDate) - new Date()) / 86400000);
+  if (days < 0) return `<span class="badge badge-expired">만료됨</span>`;
+  if (days <= 7) return `<span class="badge badge-danger">D-${days}</span>`;
+  if (days <= 30) return `<span class="badge badge-warning">D-${days}</span>`;
+  if (days <= 90) return `<span class="badge badge-caution">D-${days}</span>`;
+  return `<span class="badge badge-gray">D-${days}</span>`;
+}
+
+async function loadContracts() {
+  const name = document.getElementById('search-theater').value.trim();
+  const status = document.getElementById('filter-status').value;
+  const warranty = document.getElementById('filter-warranty').value;
+
+  let q = supabase.from('contracts')
+    .select('*, theaters(name,region)', {count:'exact'});
+
+  if (activeCategory) q = q.eq('category', activeCategory);
+  if (status) q = q.eq('status', status);
+  if (warranty === 'true') q = q.eq('has_warranty', true);
+  if (warranty === 'false') q = q.eq('has_warranty', false);
+
+  q = q.order('contract_end_date', {ascending:true})
+    .range(currentPage * PAGE_SIZE, (currentPage+1)*PAGE_SIZE - 1);
+
+  const {data, count} = await q;
+  document.getElementById('contract-count').textContent = `총 ${count||0}건`;
+
+  let rows = data || [];
+  if (name) rows = rows.filter(c => c.theaters?.name?.includes(name));
+
+  const tb = document.getElementById('contracts-table');
+  if (rows.length === 0) {
+    tb.innerHTML = '<tr><td colspan="12"><div class="empty-state"><div class="icon">📋</div><p>계약 데이터가 없습니다</p></div></td></tr>';
+    return;
+  }
+
+  tb.innerHTML = rows.map(c => `
+    <tr>
+      <td><strong>${c.theaters?.name||'-'}</strong></td>
+      <td>${c.theaters?.region||'-'}</td>
+      <td>${c.contract_type||'-'}</td>
+      <td>${'-'}</td>
+      <td>${c.contract_date||'-'}</td>
+      <td>${c.contract_end_date||'-'}</td>
+      <td>${dDayBadge(c.contract_end_date)}</td>
+      <td>${c.has_warranty?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+      <td>${c.has_maintenance?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+      <td>${c.inspection_per_year||0}회</td>
+      <td>${c.status==='active'?'<span class="badge badge-active">활성</span>':c.status==='expired'?'<span class="badge badge-expired">만료</span>':'<span class="badge badge-gray">대기</span>'}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editContract('${c.id}')">수정</button>
+        <button class="btn btn-sm" style="background:#FEE2E2;color:var(--danger);border:none;cursor:pointer" onclick="deleteContract('${c.id}')">삭제</button>
+      </td>
+    </tr>
+  `).join('');
+
+  renderPagination(count);
+}
+
+function renderPagination(total) {
+  const pages = Math.ceil((total||0) / PAGE_SIZE);
+  const pg = document.getElementById('pagination');
+  if (pages <= 1) { pg.innerHTML = ''; return; }
+  let html = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===0?'disabled':''}>◀</button>`;
+  for (let i = 0; i < Math.min(pages,10); i++) {
+    html += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i+1}</button>`;
+  }
+  html += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===pages-1?'disabled':''}>▶</button>`;
+  pg.innerHTML = html;
+}
+
+function goPage(p) { currentPage = p; loadContracts(); }
+
+async function openContractModal() {
+  document.getElementById('contract-modal-title').textContent = '계약 추가';
+  document.getElementById('c-edit-id').value = '';
+  ['c-type','c-installer','c-content','c-notes'].forEach(i=>document.getElementById(i).value='');
+  ['c-delivery','c-date','c-end'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('c-status').value = 'active';
+  document.getElementById('c-warranty').checked = false;
+  document.getElementById('c-maintenance').checked = false;
+  document.getElementById('c-inspection').value = 0;
+  document.getElementById('c-category').value = activeCategory||'유지보수_워런티';
+
+  const {data: th} = await supabase.from('theaters').select('id,name').order('name');
+  const sel = document.getElementById('c-theater');
+  sel.innerHTML = '<option value="">극장 선택...</option>' + (th||[]).map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
+
+  document.getElementById('contract-modal').style.display = 'flex';
+}
+
+function closeContractModal() { document.getElementById('contract-modal').style.display = 'none'; }
+
+async function editContract(id) {
+  const {data} = await supabase.from('contracts').select('*').eq('id',id).single();
+  if (!data) return;
+
+  const {data: th} = await supabase.from('theaters').select('id,name').order('name');
+  const sel = document.getElementById('c-theater');
+  sel.innerHTML = '<option value="">극장 선택...</option>' + (th||[]).map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
+
+  document.getElementById('contract-modal-title').textContent = '계약 수정';
+  document.getElementById('c-edit-id').value = id;
+  document.getElementById('c-theater').value = data.theater_id||'';
+  document.getElementById('c-category').value = data.category||'유지보수_워런티';
+  document.getElementById('c-type').value = data.contract_type||'';
+  document.getElementById('c-installer').value = data.installer_company||'';
+  document.getElementById('c-delivery').value = data.delivery_date||'';
+  document.getElementById('c-date').value = data.contract_date||'';
+  document.getElementById('c-end').value = data.contract_end_date||'';
+  document.getElementById('c-status').value = data.status||'active';
+  document.getElementById('c-warranty').checked = !!data.has_warranty;
+  document.getElementById('c-maintenance').checked = !!data.has_maintenance;
+  document.getElementById('c-inspection').value = data.inspection_per_year||0;
+  document.getElementById('c-content').value = data.contract_content||'';
+  document.getElementById('c-notes').value = data.notes||'';
+
+  document.getElementById('contract-modal').style.display = 'flex';
+}
+
+async function saveContract() {
+  const id = document.getElementById('c-edit-id').value;
+  const theater_id = document.getElementById('c-theater').value;
+  if (!theater_id) { alert('극장을 선택하세요'); return; }
+
+  const payload = {
+    theater_id,
+    category: document.getElementById('c-category').value,
+    contract_type: document.getElementById('c-type').value||null,
+    installer_company: document.getElementById('c-installer').value||null,
+    delivery_date: document.getElementById('c-delivery').value||null,
+    contract_date: document.getElementById('c-date').value||null,
+    contract_end_date: document.getElementById('c-end').value||null,
+    status: document.getElementById('c-status').value,
+    has_warranty: document.getElementById('c-warranty').checked,
+    has_maintenance: document.getElementById('c-maintenance').checked,
+    inspection_per_year: parseInt(document.getElementById('c-inspection').value)||0,
+    contract_content: document.getElementById('c-content').value||null,
+    notes: document.getElementById('c-notes').value||null,
+    updated_at: new Date().toISOString()
+  };
+
+  if (id) {
+    await supabase.from('contracts').update(payload).eq('id',id);
+  } else {
+    await supabase.from('contracts').insert(payload);
+  }
+
+  closeContractModal();
+  loadContracts();
+}
+
+async function deleteContract(id) {
+  if (!confirm('이 계약을 삭제하시겠습니까?')) return;
+  await supabase.from('contracts').delete().eq('id',id);
+  loadContracts();
+}
+
+renderTabs();
+loadContracts();
+</script>
+</body>
+</html>

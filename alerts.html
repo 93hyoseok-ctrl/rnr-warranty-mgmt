@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>만료 알림 — RNR</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="brand">RNR 장비관리</div>
+      <div class="sub">유지보수 & 워런티 시스템</div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">메인</div>
+      <a href="index.html" class="nav-item"><span class="icon">📊</span> 대시보드</a>
+      <div class="nav-section">관리</div>
+      <a href="theaters.html" class="nav-item"><span class="icon">🎬</span> 극장 관리</a>
+      <a href="contracts.html" class="nav-item"><span class="icon">📋</span> 계약 관리</a>
+      <a href="equipment.html" class="nav-item"><span class="icon">🔧</span> 장비 현황</a>
+      <div class="nav-section">알림</div>
+      <a href="alerts.html" class="nav-item active"><span class="icon">🔔</span> 만료 알림</a>
+    </nav>
+  </aside>
+
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-title">🔔 만료 알림</div>
+      <div class="topbar-right">
+        <select id="filter-days" onchange="loadAll()" style="padding:7px 12px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:#fff">
+          <option value="30">30일 이내</option>
+          <option value="60">60일 이내</option>
+          <option value="90" selected>90일 이내</option>
+          <option value="180">180일 이내</option>
+          <option value="0">만료된 항목</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <!-- 요약 카드 -->
+      <div class="stat-grid" id="alert-stats" style="margin-bottom:20px"></div>
+
+      <!-- 계약 만료 -->
+      <div class="card">
+        <div class="card-title">📋 계약 만료 임박</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>극장</th><th>지역</th><th>운영</th><th>계약형태</th><th>카테고리</th><th>계약일</th><th>종료일</th><th>D-day</th><th>워런티</th><th>유지보수</th></tr>
+            </thead>
+            <tbody id="contract-alerts">
+              <tr><td colspan="10" class="loading">로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 장비 워런티 만료 -->
+      <div class="card">
+        <div class="card-title">🔧 장비 워런티 만료 임박</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>장비유형</th><th>극장</th><th>지역</th><th>관</th><th>모델</th><th>S/N</th><th>워런티 종료</th><th>D-day</th></tr>
+            </thead>
+            <tbody id="warranty-alerts">
+              <tr><td colspan="8" class="loading">로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script>
+function dDayBadge(days) {
+  if (days === null || days === undefined) return '-';
+  if (days < 0) return `<span class="badge badge-expired">만료됨 (${Math.abs(days)}일 경과)</span>`;
+  if (days <= 7) return `<span class="badge badge-danger">D-${days} 🚨</span>`;
+  if (days <= 30) return `<span class="badge badge-warning">D-${days}</span>`;
+  if (days <= 90) return `<span class="badge badge-caution">D-${days}</span>`;
+  return `<span class="badge badge-gray">D-${days}</span>`;
+}
+
+async function loadAll() {
+  const days = parseInt(document.getElementById('filter-days').value);
+  const today = new Date().toISOString().split('T')[0];
+  const future = new Date(); future.setDate(future.getDate() + (days || 0));
+  const futureStr = future.toISOString().split('T')[0];
+
+  let cq = supabase.from('view_expiring_contracts').select('*');
+  let wq = supabase.from('view_expiring_warranties').select('*');
+
+  if (days === 0) {
+    // 만료된 항목
+    const expC = await supabase.from('contracts').select('*, theaters(name,region,operation_type)').eq('status','expired').order('contract_end_date');
+    const ca = document.getElementById('contract-alerts');
+    const cd = expC.data||[];
+    ca.innerHTML = cd.length===0
+      ? '<tr><td colspan="10"><div class="empty-state"><p>만료된 계약 없음</p></div></td></tr>'
+      : cd.map(c=>{
+          const days2 = c.contract_end_date ? Math.ceil((new Date(c.contract_end_date)-new Date())/86400000) : null;
+          return `<tr>
+            <td><strong>${c.theaters?.name||'-'}</strong></td>
+            <td>${c.theaters?.region||'-'}</td>
+            <td>${c.theaters?.operation_type||'-'}</td>
+            <td>${c.contract_type||'-'}</td>
+            <td><span class="badge badge-gray">${c.category||'-'}</span></td>
+            <td>${c.contract_date||'-'}</td>
+            <td>${c.contract_end_date||'-'}</td>
+            <td>${dDayBadge(days2)}</td>
+            <td>${c.has_warranty?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+            <td>${c.has_maintenance?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+          </tr>`;
+        }).join('');
+
+    document.getElementById('warranty-alerts').innerHTML = '<tr><td colspan="8"><div class="empty-state"><p>만료 항목만 계약 탭에서 확인 가능</p></div></td></tr>';
+    return;
+  }
+
+  cq = cq.lte('contract_end_date', futureStr).order('days_until_expiry');
+  wq = wq.lte('warranty_end_date', futureStr).order('days_until_expiry');
+
+  const [contracts, warranties] = await Promise.all([cq, wq]);
+  const cd = contracts.data||[], wd = warranties.data||[];
+
+  // 통계
+  const urgent = cd.filter(c=>c.days_until_expiry<=7).length;
+  const warn30 = cd.filter(c=>c.days_until_expiry<=30&&c.days_until_expiry>7).length;
+  const caut90 = cd.filter(c=>c.days_until_expiry<=90&&c.days_until_expiry>30).length;
+  const wUrgent = wd.filter(w=>w.days_until_expiry<=7).length;
+
+  document.getElementById('alert-stats').innerHTML = `
+    <div class="stat-card danger"><div class="label">계약 D-7 이내</div><div class="value">${urgent}</div><div class="sub">긴급</div></div>
+    <div class="stat-card warning"><div class="label">계약 D-30 이내</div><div class="value">${warn30}</div><div class="sub">주의</div></div>
+    <div class="stat-card caution"><div class="label">계약 D-90 이내</div><div class="value">${caut90}</div><div class="sub">확인</div></div>
+    <div class="stat-card danger"><div class="label">워런티 D-7 이내</div><div class="value">${wUrgent}</div><div class="sub">긴급</div></div>
+    <div class="stat-card success"><div class="label">전체 알림 건수</div><div class="value">${cd.length+wd.length}</div><div class="sub">총 ${days}일 기준</div></div>
+  `;
+
+  const ca = document.getElementById('contract-alerts');
+  ca.innerHTML = cd.length===0
+    ? '<tr><td colspan="10"><div class="empty-state"><p>해당 기간 내 만료 예정 계약 없음</p></div></td></tr>'
+    : cd.map(c=>`<tr>
+        <td><strong>${c.theater_name||'-'}</strong></td>
+        <td>${c.region||'-'}</td>
+        <td>${c.operation_type||'-'}</td>
+        <td>${c.contract_type||'-'}</td>
+        <td><span class="badge badge-gray">${c.category||'-'}</span></td>
+        <td>${c.contract_date||'-'}</td>
+        <td>${c.contract_end_date||'-'}</td>
+        <td>${dDayBadge(c.days_until_expiry)}</td>
+        <td>${c.has_warranty?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+        <td>${c.has_maintenance?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+      </tr>`).join('');
+
+  const wa = document.getElementById('warranty-alerts');
+  wa.innerHTML = wd.length===0
+    ? '<tr><td colspan="8"><div class="empty-state"><p>해당 기간 내 워런티 만료 예정 없음</p></div></td></tr>'
+    : wd.map(w=>`<tr>
+        <td><span class="badge badge-gray">${w.equipment_type?.toUpperCase()||'-'}</span></td>
+        <td><strong>${w.theater_name||'-'}</strong></td>
+        <td>${w.region||'-'}</td>
+        <td>${w.hall_number||'-'}관</td>
+        <td>${w.model||'-'}</td>
+        <td><code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">${w.serial_number||'-'}</code></td>
+        <td>${w.warranty_end_date||'-'}</td>
+        <td>${dDayBadge(w.days_until_expiry)}</td>
+      </tr>`).join('');
+}
+
+loadAll();
+</script>
+</body>
+</html>

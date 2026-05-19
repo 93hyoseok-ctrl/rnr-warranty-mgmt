@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>장비 현황 — RNR</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="brand">RNR 장비관리</div>
+      <div class="sub">유지보수 & 워런티 시스템</div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">메인</div>
+      <a href="index.html" class="nav-item"><span class="icon">📊</span> 대시보드</a>
+      <div class="nav-section">관리</div>
+      <a href="theaters.html" class="nav-item"><span class="icon">🎬</span> 극장 관리</a>
+      <a href="contracts.html" class="nav-item"><span class="icon">📋</span> 계약 관리</a>
+      <a href="equipment.html" class="nav-item active"><span class="icon">🔧</span> 장비 현황</a>
+      <div class="nav-section">알림</div>
+      <a href="alerts.html" class="nav-item"><span class="icon">🔔</span> 만료 알림</a>
+    </nav>
+  </aside>
+
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-title">🔧 장비 현황</div>
+      <div class="topbar-right">
+        <button class="btn btn-primary" onclick="openEquipModal()">+ 장비 등록</button>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <div class="tabs">
+        <div class="tab active" onclick="setTab('dlp',this)">DLP 프로젝터</div>
+        <div class="tab" onclick="setTab('server',this)">서버</div>
+        <div class="tab" onclick="setTab('auxiliary',this)">기타 장비</div>
+      </div>
+
+      <div class="card">
+        <div class="search-bar">
+          <input type="text" id="search-sn" placeholder="S/N 또는 모델명 검색..." oninput="loadEquipment()">
+          <input type="text" id="search-theater-eq" placeholder="극장명 검색..." oninput="loadEquipment()">
+          <select id="filter-warranty-eq" onchange="loadEquipment()">
+            <option value="">워런티 전체</option>
+            <option value="90">90일 이내 만료</option>
+            <option value="30">30일 이내 만료</option>
+            <option value="expired">만료됨</option>
+          </select>
+          <span id="equip-count" style="font-size:12px;color:var(--text-muted);margin-left:auto"></span>
+        </div>
+        <div class="table-wrap">
+          <table id="equip-table-wrap">
+            <thead id="equip-head"></thead>
+            <tbody id="equip-body">
+              <tr><td colspan="8" class="loading">로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pagination" id="eq-pagination"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 장비 등록 모달 -->
+<div class="modal-overlay" id="equip-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="equip-modal-title">장비 등록</h3>
+      <button class="modal-close" onclick="closeEquipModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="eq-edit-id">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>극장 *</label>
+          <select id="eq-theater" onchange="loadHalls()">
+            <option value="">극장 선택...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>상영관 *</label>
+          <select id="eq-hall">
+            <option value="">상영관 선택...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>모델명</label>
+          <input type="text" id="eq-model" placeholder="장비 모델명">
+        </div>
+        <div class="form-group">
+          <label>S/N</label>
+          <input type="text" id="eq-sn" placeholder="시리얼 넘버">
+        </div>
+        <div class="form-group">
+          <label>납품일</label>
+          <input type="date" id="eq-delivery">
+        </div>
+        <div class="form-group">
+          <label>워런티 종료일</label>
+          <input type="date" id="eq-warranty">
+        </div>
+        <div id="dlp-extra" style="display:contents">
+          <div class="form-group">
+            <label>DLP 자체 워런티 종료일</label>
+            <input type="date" id="eq-self-warranty">
+          </div>
+          <div class="form-group" style="display:flex;align-items:center;gap:8px;padding-top:20px;flex-direction:row">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:500">
+              <input type="checkbox" id="eq-3d" style="width:16px;height:16px"> 3D 상영관
+            </label>
+          </div>
+        </div>
+        <div id="server-extra" style="display:none;contents">
+          <div class="form-group">
+            <label>서버 타입</label>
+            <select id="eq-server-type">
+              <option value="IMS">IMS</option>
+              <option value="TMS">TMS</option>
+              <option value="GDC_LOAN">GDC LOAN</option>
+              <option value="SX">SX</option>
+              <option value="OTHER">기타</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>비고</label>
+          <textarea id="eq-notes" placeholder="특이사항"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeEquipModal()">취소</button>
+      <button class="btn btn-primary" onclick="saveEquip()">저장</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script>
+let activeTab = 'dlp';
+let currentPage = 0;
+const PAGE_SIZE = 20;
+
+function setTab(tab, el) {
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  currentPage = 0;
+  loadEquipment();
+}
+
+function dDayStyle(date) {
+  if (!date) return '-';
+  const days = Math.ceil((new Date(date) - new Date()) / 86400000);
+  if (days < 0) return `<span class="badge badge-expired">만료됨</span>`;
+  if (days <= 30) return `<span class="badge badge-danger">${date} (D-${days})</span>`;
+  if (days <= 90) return `<span class="badge badge-caution">${date} (D-${days})</span>`;
+  return `<span>${date}</span>`;
+}
+
+async function loadEquipment() {
+  const sn = document.getElementById('search-sn').value.trim();
+  const theater = document.getElementById('search-theater-eq').value.trim();
+  const warrantyFilter = document.getElementById('filter-warranty-eq').value;
+
+  const today = new Date().toISOString().split('T')[0];
+  const d30 = new Date(); d30.setDate(d30.getDate()+30); const d30s = d30.toISOString().split('T')[0];
+  const d90 = new Date(); d90.setDate(d90.getDate()+90); const d90s = d90.toISOString().split('T')[0];
+
+  let head = '';
+  let data = [], count = 0;
+
+  if (activeTab === 'dlp') {
+    head = `<tr><th>극장</th><th>관</th><th>모델</th><th>S/N</th><th>납품일</th><th>워런티 종료</th><th>자체워런티</th><th>3D</th><th>관리</th></tr>`;
+    let q = supabase.from('dlp_projectors')
+      .select('*, halls!inner(hall_number, theater_id, theaters!inner(name,region))', {count:'exact'});
+    if (sn) q = q.or(`serial_number.ilike.%${sn}%,model.ilike.%${sn}%`);
+    if (warrantyFilter === 'expired') q = q.lt('warranty_end_date', today);
+    else if (warrantyFilter === '30') q = q.lte('warranty_end_date', d30s).gte('warranty_end_date', today);
+    else if (warrantyFilter === '90') q = q.lte('warranty_end_date', d90s).gte('warranty_end_date', today);
+    q = q.order('created_at',{ascending:false}).range(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE-1);
+    const res = await q;
+    data = (res.data||[]).filter(d => !theater || d.halls?.theaters?.name?.includes(theater));
+    count = res.count;
+
+    document.getElementById('equip-body').innerHTML = data.length === 0
+      ? '<tr><td colspan="9"><div class="empty-state"><div class="icon">📽</div><p>DLP 프로젝터 데이터 없음</p></div></td></tr>'
+      : data.map(d=>`<tr>
+          <td><strong>${d.halls?.theaters?.name||'-'}</strong></td>
+          <td>${d.halls?.hall_number||'-'}관</td>
+          <td>${d.model||'-'}</td>
+          <td><code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">${d.serial_number||'-'}</code></td>
+          <td>${d.delivery_date||'-'}</td>
+          <td>${dDayStyle(d.warranty_end_date)}</td>
+          <td>${dDayStyle(d.self_warranty_end_date)}</td>
+          <td>${d.is_3d?'<span class="badge badge-caution">3D</span>':'-'}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="editDlp('${d.id}')">수정</button>
+            <button class="btn btn-sm" style="background:#FEE2E2;color:var(--danger);border:none;cursor:pointer" onclick="deleteDlp('${d.id}')">삭제</button>
+          </td>
+        </tr>`).join('');
+
+  } else if (activeTab === 'server') {
+    head = `<tr><th>극장</th><th>관</th><th>타입</th><th>모델</th><th>S/N</th><th>납품일</th><th>워런티 종료</th><th>관리</th></tr>`;
+    let q = supabase.from('servers')
+      .select('*, halls!inner(hall_number, theaters!inner(name,region))', {count:'exact'});
+    if (sn) q = q.or(`serial_number.ilike.%${sn}%,model.ilike.%${sn}%`);
+    if (warrantyFilter === 'expired') q = q.lt('warranty_end_date', today);
+    else if (warrantyFilter === '30') q = q.lte('warranty_end_date', d30s).gte('warranty_end_date', today);
+    else if (warrantyFilter === '90') q = q.lte('warranty_end_date', d90s).gte('warranty_end_date', today);
+    q = q.order('created_at',{ascending:false}).range(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE-1);
+    const res = await q;
+    data = (res.data||[]).filter(d => !theater || d.halls?.theaters?.name?.includes(theater));
+    count = res.count;
+
+    document.getElementById('equip-body').innerHTML = data.length === 0
+      ? '<tr><td colspan="8"><div class="empty-state"><div class="icon">💾</div><p>서버 데이터 없음</p></div></td></tr>'
+      : data.map(s=>`<tr>
+          <td><strong>${s.halls?.theaters?.name||'-'}</strong></td>
+          <td>${s.halls?.hall_number||'-'}관</td>
+          <td><span class="badge badge-gray">${s.server_type||'-'}</span></td>
+          <td>${s.model||'-'}</td>
+          <td><code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">${s.serial_number||'-'}</code></td>
+          <td>${s.delivery_date||'-'}</td>
+          <td>${dDayStyle(s.warranty_end_date)}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="editServer('${s.id}')">수정</button>
+            <button class="btn btn-sm" style="background:#FEE2E2;color:var(--danger);border:none;cursor:pointer" onclick="deleteServer('${s.id}')">삭제</button>
+          </td>
+        </tr>`).join('');
+
+  } else {
+    head = `<tr><th>극장</th><th>관</th><th>장비유형</th><th>모델</th><th>S/N</th><th>워런티 종료</th><th>관리</th></tr>`;
+    const res = await supabase.from('auxiliary_equipment')
+      .select('*, halls!inner(hall_number, theaters!inner(name))', {count:'exact'})
+      .order('created_at',{ascending:false})
+      .range(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE-1);
+    data = res.data||[]; count = res.count;
+
+    document.getElementById('equip-body').innerHTML = data.length === 0
+      ? '<tr><td colspan="7"><div class="empty-state"><div class="icon">🔌</div><p>기타 장비 데이터 없음</p></div></td></tr>'
+      : data.map(a=>`<tr>
+          <td><strong>${a.halls?.theaters?.name||'-'}</strong></td>
+          <td>${a.halls?.hall_number||'-'}관</td>
+          <td><span class="badge badge-gray">${a.equipment_type||'-'}</span></td>
+          <td>${a.model||'-'}</td>
+          <td><code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">${a.serial_number||'-'}</code></td>
+          <td>${dDayStyle(a.warranty_end_date)}</td>
+          <td>
+            <button class="btn btn-sm" style="background:#FEE2E2;color:var(--danger);border:none;cursor:pointer" onclick="deleteAux('${a.id}')">삭제</button>
+          </td>
+        </tr>`).join('');
+  }
+
+  document.getElementById('equip-head').innerHTML = head;
+  document.getElementById('equip-count').textContent = `총 ${count||0}대`;
+  renderPagination(count);
+}
+
+function renderPagination(total) {
+  const pages = Math.ceil((total||0)/PAGE_SIZE);
+  const pg = document.getElementById('eq-pagination');
+  if (pages<=1){pg.innerHTML='';return;}
+  let html = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===0?'disabled':''}>◀</button>`;
+  for(let i=0;i<Math.min(pages,10);i++) html+=`<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i+1}</button>`;
+  html+=`<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===pages-1?'disabled':''}>▶</button>`;
+  pg.innerHTML=html;
+}
+function goPage(p){currentPage=p;loadEquipment();}
+
+async function openEquipModal() {
+  document.getElementById('equip-modal-title').textContent = '장비 등록';
+  document.getElementById('eq-edit-id').value = '';
+  ['eq-model','eq-sn','eq-notes'].forEach(i=>document.getElementById(i).value='');
+  ['eq-delivery','eq-warranty','eq-self-warranty'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('eq-3d').checked = false;
+
+  const {data:th} = await supabase.from('theaters').select('id,name').order('name');
+  const sel = document.getElementById('eq-theater');
+  sel.innerHTML = '<option value="">극장 선택...</option>' + (th||[]).map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
+  document.getElementById('eq-hall').innerHTML = '<option value="">상영관 선택...</option>';
+
+  const isDlp = activeTab==='dlp';
+  const isSrv = activeTab==='server';
+  document.getElementById('dlp-extra').style.display = isDlp?'contents':'none';
+  document.getElementById('server-extra').style.display = isSrv?'contents':'none';
+
+  document.getElementById('equip-modal').style.display = 'flex';
+}
+
+async function loadHalls() {
+  const tid = document.getElementById('eq-theater').value;
+  if (!tid) return;
+  const {data} = await supabase.from('halls').select('id,hall_number').eq('theater_id',tid).order('hall_number');
+  const sel = document.getElementById('eq-hall');
+  sel.innerHTML = '<option value="">상영관 선택...</option>' + (data||[]).map(h=>`<option value="${h.id}">${h.hall_number}관</option>`).join('');
+}
+
+function closeEquipModal() { document.getElementById('equip-modal').style.display = 'none'; }
+
+async function saveEquip() {
+  const hall_id = document.getElementById('eq-hall').value;
+  if (!hall_id) { alert('상영관을 선택하세요'); return; }
+
+  const base = {
+    hall_id,
+    model: document.getElementById('eq-model').value||null,
+    serial_number: document.getElementById('eq-sn').value||null,
+    delivery_date: document.getElementById('eq-delivery').value||null,
+    warranty_end_date: document.getElementById('eq-warranty').value||null,
+    notes: document.getElementById('eq-notes').value||null,
+  };
+
+  if (activeTab==='dlp') {
+    await supabase.from('dlp_projectors').insert({
+      ...base,
+      self_warranty_end_date: document.getElementById('eq-self-warranty').value||null,
+      is_3d: document.getElementById('eq-3d').checked
+    });
+  } else if (activeTab==='server') {
+    await supabase.from('servers').insert({
+      ...base,
+      server_type: document.getElementById('eq-server-type').value||'OTHER'
+    });
+  } else {
+    await supabase.from('auxiliary_equipment').insert(base);
+  }
+
+  closeEquipModal();
+  loadEquipment();
+}
+
+async function deleteDlp(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  await supabase.from('dlp_projectors').delete().eq('id',id);
+  loadEquipment();
+}
+async function deleteServer(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  await supabase.from('servers').delete().eq('id',id);
+  loadEquipment();
+}
+async function deleteAux(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  await supabase.from('auxiliary_equipment').delete().eq('id',id);
+  loadEquipment();
+}
+
+loadEquipment();
+</script>
+</body>
+</html>

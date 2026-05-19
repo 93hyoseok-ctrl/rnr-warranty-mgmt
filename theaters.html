@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>극장 관리 — RNR</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="brand">RNR 장비관리</div>
+      <div class="sub">유지보수 & 워런티 시스템</div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">메인</div>
+      <a href="index.html" class="nav-item"><span class="icon">📊</span> 대시보드</a>
+      <div class="nav-section">관리</div>
+      <a href="theaters.html" class="nav-item active"><span class="icon">🎬</span> 극장 관리</a>
+      <a href="contracts.html" class="nav-item"><span class="icon">📋</span> 계약 관리</a>
+      <a href="equipment.html" class="nav-item"><span class="icon">🔧</span> 장비 현황</a>
+      <div class="nav-section">알림</div>
+      <a href="alerts.html" class="nav-item"><span class="icon">🔔</span> 만료 알림</a>
+    </nav>
+  </aside>
+
+  <div class="main-content">
+    <div class="topbar">
+      <div class="topbar-title">🎬 극장 관리</div>
+      <div class="topbar-right">
+        <button class="btn btn-primary" onclick="openModal()">+ 극장 추가</button>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <div class="card">
+        <div class="search-bar">
+          <input type="text" id="search-name" placeholder="극장명 검색..." oninput="loadTheaters()">
+          <select id="filter-region" onchange="loadTheaters()">
+            <option value="">전체 지역</option>
+            <option>서울</option><option>경기</option><option>인천</option>
+            <option>부산</option><option>대구</option><option>광주</option>
+            <option>대전</option><option>울산</option><option>강원</option>
+            <option>충북</option><option>충남</option><option>전북</option>
+            <option>전남</option><option>경북</option><option>경상</option>
+            <option>제주</option>
+          </select>
+          <select id="filter-type" onchange="loadTheaters()">
+            <option value="">직영/위탁 전체</option>
+            <option>직영</option><option>위탁</option>
+          </select>
+          <span id="total-count" style="font-size:12px;color:var(--text-muted);margin-left:auto"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>극장명</th>
+                <th>사이트코드</th>
+                <th>지역</th>
+                <th>운영형태</th>
+                <th>상영관 수</th>
+                <th>활성계약</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="theaters-table">
+              <tr><td colspan="7" class="loading">로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pagination" id="pagination"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 극장 추가/수정 모달 -->
+<div class="modal-overlay" id="theater-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">극장 추가</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-id">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>극장명 *</label>
+          <input type="text" id="f-name" placeholder="예: 메가박스 강남">
+        </div>
+        <div class="form-group">
+          <label>사이트 코드</label>
+          <input type="text" id="f-site" placeholder="예: MB-GN">
+        </div>
+        <div class="form-group">
+          <label>지역</label>
+          <select id="f-region">
+            <option value="">선택</option>
+            <option>서울</option><option>경기</option><option>인천</option>
+            <option>부산</option><option>대구</option><option>광주</option>
+            <option>대전</option><option>울산</option><option>강원</option>
+            <option>충북</option><option>충남</option><option>전북</option>
+            <option>전남</option><option>경북</option><option>경상</option><option>제주</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>운영형태</label>
+          <select id="f-type">
+            <option value="">선택</option>
+            <option>직영</option><option>위탁</option><option>기타</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>주소</label>
+          <input type="text" id="f-address" placeholder="극장 주소">
+        </div>
+      </div>
+
+      <!-- 담당자 섹션 -->
+      <div style="margin-top:20px">
+        <div class="section-header">
+          <h2>담당자</h2>
+          <button class="btn btn-outline btn-sm" onclick="addContactRow()">+ 추가</button>
+        </div>
+        <div id="contacts-container"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal()">취소</button>
+      <button class="btn btn-primary" onclick="saveTheater()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 극장 상세 모달 -->
+<div class="modal-overlay" id="detail-modal" style="display:none">
+  <div class="modal" style="max-width:860px">
+    <div class="modal-header">
+      <h3 id="detail-title">극장 상세</h3>
+      <button class="modal-close" onclick="closeDetail()">✕</button>
+    </div>
+    <div class="modal-body" id="detail-body">
+      <div class="loading">로딩 중...</div>
+    </div>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script>
+let currentPage = 0;
+const PAGE_SIZE = 20;
+
+async function loadTheaters() {
+  const name = document.getElementById('search-name').value.trim();
+  const region = document.getElementById('filter-region').value;
+  const type = document.getElementById('filter-type').value;
+
+  let q = supabase.from('view_theater_summary').select('*', {count:'exact'});
+  if (name) q = q.ilike('name', `%${name}%`);
+  if (region) q = q.eq('region', region);
+  if (type) q = q.eq('operation_type', type);
+  q = q.order('name').range(currentPage * PAGE_SIZE, (currentPage+1)*PAGE_SIZE - 1);
+
+  const {data, count, error} = await q;
+  document.getElementById('total-count').textContent = `총 ${count||0}개`;
+
+  const tb = document.getElementById('theaters-table');
+  if (!data || data.length === 0) {
+    tb.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="icon">🎬</div><p>등록된 극장이 없습니다</p></div></td></tr>';
+    return;
+  }
+
+  tb.innerHTML = data.map(t => `
+    <tr>
+      <td><a href="#" onclick="openDetail('${t.id}','${t.name.replace(/'/g,"\\'")}');return false;" style="color:var(--accent);font-weight:600">${t.name}</a></td>
+      <td>${t.site_code||'-'}</td>
+      <td>${t.region||'-'}</td>
+      <td>${t.operation_type ? `<span class="badge ${t.operation_type==='직영'?'badge-success':'badge-gray'}">${t.operation_type}</span>` : '-'}</td>
+      <td>${t.hall_count||0}개관</td>
+      <td>${t.contract_count||0}건</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editTheater('${t.id}')">수정</button>
+        <button class="btn btn-sm" style="background:#FEE2E2;color:var(--danger);border:none;cursor:pointer" onclick="deleteTheater('${t.id}')">삭제</button>
+      </td>
+    </tr>
+  `).join('');
+
+  renderPagination(count);
+}
+
+function renderPagination(total) {
+  const pages = Math.ceil((total||0) / PAGE_SIZE);
+  const pg = document.getElementById('pagination');
+  if (pages <= 1) { pg.innerHTML = ''; return; }
+  let html = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===0?'disabled':''}>◀</button>`;
+  for (let i = 0; i < pages; i++) {
+    html += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i+1}</button>`;
+  }
+  html += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===pages-1?'disabled':''}>▶</button>`;
+  pg.innerHTML = html;
+}
+
+function goPage(p) { currentPage = p; loadTheaters(); }
+
+let contacts = [];
+function openModal(id) {
+  document.getElementById('modal-title').textContent = '극장 추가';
+  document.getElementById('edit-id').value = '';
+  ['f-name','f-site','f-address'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('f-region').value = '';
+  document.getElementById('f-type').value = '';
+  contacts = [];
+  renderContacts();
+  document.getElementById('theater-modal').style.display = 'flex';
+}
+
+function closeModal() { document.getElementById('theater-modal').style.display = 'none'; }
+
+function addContactRow(name='',phone='',email='',role='') {
+  contacts.push({name,phone,email,role});
+  renderContacts();
+}
+
+function renderContacts() {
+  document.getElementById('contacts-container').innerHTML = contacts.map((c,i) => `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center">
+      <input type="text" placeholder="이름" value="${c.name}" oninput="contacts[${i}].name=this.value" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+      <input type="text" placeholder="연락처" value="${c.phone}" oninput="contacts[${i}].phone=this.value" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+      <input type="text" placeholder="이메일" value="${c.email}" oninput="contacts[${i}].email=this.value" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+      <input type="text" placeholder="직책" value="${c.role}" oninput="contacts[${i}].role=this.value" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+      <button onclick="contacts.splice(${i},1);renderContacts()" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px">✕</button>
+    </div>
+  `).join('') || '<p style="font-size:13px;color:var(--text-muted)">담당자를 추가하세요</p>';
+}
+
+async function editTheater(id) {
+  const {data} = await supabase.from('theaters').select('*').eq('id',id).single();
+  const {data: cp} = await supabase.from('contact_persons').select('*').eq('theater_id',id);
+  if (!data) return;
+  document.getElementById('modal-title').textContent = '극장 수정';
+  document.getElementById('edit-id').value = id;
+  document.getElementById('f-name').value = data.name||'';
+  document.getElementById('f-site').value = data.site_code||'';
+  document.getElementById('f-region').value = data.region||'';
+  document.getElementById('f-type').value = data.operation_type||'';
+  document.getElementById('f-address').value = data.address||'';
+  contacts = (cp||[]).map(c => ({name:c.name,phone:c.phone||'',email:c.email||'',role:c.role||''}));
+  renderContacts();
+  document.getElementById('theater-modal').style.display = 'flex';
+}
+
+async function saveTheater() {
+  const id = document.getElementById('edit-id').value;
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { alert('극장명을 입력하세요'); return; }
+  const payload = {
+    name,
+    site_code: document.getElementById('f-site').value.trim()||null,
+    region: document.getElementById('f-region').value||null,
+    operation_type: document.getElementById('f-type').value||null,
+    address: document.getElementById('f-address').value.trim()||null,
+    updated_at: new Date().toISOString()
+  };
+
+  let theaterId = id;
+  if (id) {
+    await supabase.from('theaters').update(payload).eq('id',id);
+    await supabase.from('contact_persons').delete().eq('theater_id',id);
+  } else {
+    const {data} = await supabase.from('theaters').insert(payload).select().single();
+    theaterId = data.id;
+  }
+
+  if (contacts.length > 0) {
+    await supabase.from('contact_persons').insert(
+      contacts.filter(c=>c.name).map(c => ({theater_id:theaterId, ...c}))
+    );
+  }
+
+  closeModal();
+  loadTheaters();
+}
+
+async function deleteTheater(id) {
+  if (!confirm('이 극장을 삭제하시겠습니까? 관련 계약/장비 데이터도 함께 삭제됩니다.')) return;
+  await supabase.from('theaters').delete().eq('id',id);
+  loadTheaters();
+}
+
+async function openDetail(id, name) {
+  document.getElementById('detail-title').textContent = name;
+  document.getElementById('detail-body').innerHTML = '<div class="loading">로딩 중...</div>';
+  document.getElementById('detail-modal').style.display = 'flex';
+
+  const [halls, contracts, contacts_d] = await Promise.all([
+    supabase.from('halls').select('*, dlp_projectors(*), servers(*)').eq('theater_id',id).order('hall_number'),
+    supabase.from('contracts').select('*,clients(company_name)').eq('theater_id',id).order('contract_date',{ascending:false}),
+    supabase.from('contact_persons').select('*').eq('theater_id',id)
+  ]);
+
+  const h = halls.data||[], c = contracts.data||[], cp = contacts_d.data||[];
+
+  let html = '';
+
+  // 담당자
+  if (cp.length > 0) {
+    html += `<div class="card" style="margin-bottom:16px">
+      <div class="card-title">👤 담당자</div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap">
+        ${cp.map(p=>`<div style="font-size:13px"><strong>${p.name}</strong>${p.role?` (${p.role})`:''}<br><span style="color:var(--text-muted)">${p.phone||''} ${p.email?'/ '+p.email:''}</span></div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  // 계약
+  if (c.length > 0) {
+    html += `<div class="card" style="margin-bottom:16px">
+      <div class="card-title">📋 계약 목록</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>계약형태</th><th>카테고리</th><th>계약일</th><th>종료일</th><th>워런티</th><th>유지보수</th><th>정기점검</th><th>상태</th></tr></thead>
+        <tbody>${c.map(ct=>`<tr>
+          <td>${ct.contract_type||'-'}</td>
+          <td><span class="badge badge-gray">${ct.category||'-'}</span></td>
+          <td>${ct.contract_date||'-'}</td>
+          <td>${ct.contract_end_date||'-'}</td>
+          <td>${ct.has_warranty?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+          <td>${ct.has_maintenance?'<span class="badge badge-success">O</span>':'<span class="badge badge-gray">X</span>'}</td>
+          <td>${ct.inspection_per_year||0}회/년</td>
+          <td>${ct.status==='active'?'<span class="badge badge-active">활성</span>':'<span class="badge badge-expired">만료</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+  }
+
+  // 상영관 + 장비
+  if (h.length > 0) {
+    html += `<div class="card">
+      <div class="card-title">🎦 상영관 & 장비</div>
+      <div class="hall-grid">
+        ${h.map(hall => {
+          const dlp = (hall.dlp_projectors||[])[0];
+          const srv = (hall.servers||[])[0];
+          return `<div class="hall-card">
+            <div class="hall-card-header">
+              <span class="hall-number">${hall.hall_number}관</span>
+              ${hall.is_3d?'<span class="badge badge-caution">3D</span>':''}
+            </div>
+            <div class="hall-info">
+              ${dlp?`<span><span class="key">DLP 모델</span><span class="val">${dlp.model||'-'}</span></span>
+              <span><span class="key">DLP S/N</span><span class="val">${dlp.serial_number||'-'}</span></span>
+              <span><span class="key">DLP 워런티</span><span class="val">${dlp.warranty_end_date||'-'}</span></span>`:'<span style="color:var(--text-muted)">DLP 정보 없음</span>'}
+              ${srv?`<span><span class="key">서버</span><span class="val">${srv.model||'-'}</span></span>
+              <span><span class="key">서버 S/N</span><span class="val">${srv.serial_number||'-'}</span></span>`:''}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  } else {
+    html += `<div class="empty-state"><div class="icon">🎦</div><p>등록된 상영관이 없습니다</p></div>`;
+  }
+
+  document.getElementById('detail-body').innerHTML = html;
+}
+
+function closeDetail() { document.getElementById('detail-modal').style.display = 'none'; }
+
+loadTheaters();
+</script>
+</body>
+</html>
